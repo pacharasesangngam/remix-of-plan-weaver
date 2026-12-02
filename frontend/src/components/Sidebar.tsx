@@ -80,6 +80,10 @@ const Sidebar = ({
   const safeData = floorPlanData ?? { meta: { unit, scale }, rooms: [] };
 
   useEffect(() => {
+    console.log("[DEBUG-SIDEBAR] debugData changed:", debugData);
+  }, [debugData]);
+
+  useEffect(() => {
     setDeveloperToolsOpen(false);
   }, [imageUrl]);
 

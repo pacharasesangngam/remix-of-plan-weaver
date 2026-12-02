@@ -157,6 +157,7 @@ const Index = () => {
     setDetectError(null);
     try {
       const result = await detectFloorPlan(imageFile, debugMode, undefined, wallHeightMeter);
+      console.log("[DEBUG] detectFloorPlan result.debug:", result.debug);
       if (result.cleanImage) {
         setCleanImageUrl(result.cleanImage);
       }
@@ -164,6 +165,7 @@ const Index = () => {
         walls: initializeDetectedWalls(result.walls),
         doors: result.doors, windows: result.windows } });
       setDebugData(result.debug ?? null);
+      console.log("[DEBUG] setDebugData called with:", result.debug ?? null);
       setDetected(true);
       setGenerated(false);
     } catch (err: unknown) {
