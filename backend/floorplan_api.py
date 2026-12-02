@@ -109,6 +109,10 @@ def run_pipeline(
         debug_images=debug_images if debug else None,
         wall_height_meter=wall_height_meter,
     )
+    
+    # Extract debug_images from geometry (populated by build_geometry)
+    debug_images = geometry.get("debug_images", {})
+    
     all_rooms = geometry["rooms"]
     geometry["rooms"] = [r for r in all_rooms if r.get("areaNorm", 0) >= MIN_ROOM_AREA]
     # แนบ wallHeight ทุกห้องให้ frontend ดึงไป Extrude ผนัง 3D ได้ทันที
@@ -1490,6 +1494,7 @@ def build_geometry(image: np.ndarray, yolo_results, ppm=None, debug_images=None,
         "walls": walls,
         "doors": doors,
         "windows": windows,
+        "debug_images": debug_images if debug_images else {},
         "meta": {
             "mode": mode,
             "roomMaskCount": len(room_masks),
