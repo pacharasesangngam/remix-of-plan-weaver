@@ -73,6 +73,7 @@ async def analyze(
     wall_height_meter:  float      = Form(2.8),
 ):
     try:
+        print(f"[API] /api/detect-floorplan called with debug={debug}")
         raw = await file.read()
         return run_pipeline(
             raw, file.filename or "", debug=debug,
@@ -103,6 +104,7 @@ def run_pipeline(
     yolo_result = get_model()(clean_image, imgsz=IMG_SIZE)[0]
     debug_images = {}
     if debug:
+        print(f"[DEBUG] debug mode enabled, will capture debug images")
         debug_images["01_preprocessed"] = encode_preview(clean_image)
     geometry = build_geometry(
         clean_image, yolo_result, ppm=ppm,
@@ -112,6 +114,7 @@ def run_pipeline(
     
     # Extract debug_images from geometry (populated by build_geometry)
     debug_images = geometry.get("debug_images", {})
+    print(f"[DEBUG] after build_geometry: debug_images has {len(debug_images)} keys")
     
     all_rooms = geometry["rooms"]
     geometry["rooms"] = [r for r in all_rooms if r.get("areaNorm", 0) >= MIN_ROOM_AREA]
@@ -179,6 +182,9 @@ def run_pipeline(
                 }
             }
         }
+        print(f"[DEBUG] response['debug'] created with room rawCount={response['debug']['yolo']['room']['rawCount']}")
+    else:
+        print(f"[DEBUG] debug mode is False, no debug data in response")
     return response
 
 def _resolve_ppm(
