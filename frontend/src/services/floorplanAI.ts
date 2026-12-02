@@ -172,6 +172,6 @@ export async function detectFloorPlan(
     windows: json.windows ?? [],
     image: json.image,
     cleanImage: json.cleanImage,
-    debugImages: json.debug,
+    debug: json.debug,
   };
 }
