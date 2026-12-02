@@ -1,27 +1,12 @@
 import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { X, ZoomIn } from "lucide-react";
-
-interface DebugClassData {
-  raw: string;
-  rawCount: number;
-  final: string;
-  finalCount: number;
-}
-
-interface DebugData {
-  yolo?: {
-    room?: DebugClassData;
-    wall?: DebugClassData;
-    door?: DebugClassData;
-    window?: DebugClassData;
-  };
-}
+import type { DetectFloorPlanResult } from "@/types/detection";
 
 type ClassType = "room" | "wall" | "door" | "window";
 
 interface DebugImagesViewerProps {
-  debugData: DebugData;
+  debugData: DetectFloorPlanResult["debug"];
   open: boolean;
   onClose: () => void;
 }
