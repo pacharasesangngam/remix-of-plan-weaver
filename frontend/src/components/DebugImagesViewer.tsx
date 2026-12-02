@@ -18,12 +18,6 @@ const CLASS_LABELS: Record<ClassType, string> = {
   window: "Window",
 };
 
-const CLASS_ICONS: Record<ClassType, string> = {
-  room: "🏠",
-  wall: "🧱",
-  door: "🚪",
-  window: "🪟",
-};
 
 const DebugImagesViewer = ({ debugData, open, onClose }: DebugImagesViewerProps) => {
   const [selectedClass, setSelectedClass] = useState<ClassType>("room");
@@ -94,7 +88,6 @@ const DebugImagesViewer = ({ debugData, open, onClose }: DebugImagesViewerProps)
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  <span className="mr-2">{CLASS_ICONS[classType]}</span>
                   {CLASS_LABELS[classType]}
                 </button>
               ))}
