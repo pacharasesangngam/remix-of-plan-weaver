@@ -19,7 +19,8 @@ import {
 import type { Room, FloorPlanData, AppMode, DimensionUnit } from "@/types/floorplan";
 import type { FloorPlanProject } from "@/lib/projectIO";
 import { downloadProjectJson, parseFloorPlanProject } from "@/lib/projectIO";
-import DebugPanel from "@/components/DebugPanel";
+import DebugImagesViewer from "@/components/DebugImagesViewer";
+import type { DetectFloorPlanResult } from "@/types/detection";
 
 interface SidebarProps {
   mode: AppMode;
@@ -33,7 +34,7 @@ interface SidebarProps {
   detecting?: boolean;
   scale: number;
   debugMode: boolean;
-  debugImages: Record<string, string> | null;
+  debugData: DetectFloorPlanResult["debug"] | null;
   onImageUpload: (file: File) => void;
   onClear: () => void;
   onDetect: () => void;
@@ -58,7 +59,7 @@ const Sidebar = ({
   detecting = false,
   scale,
   debugMode,
-  debugImages,
+  debugData,
   onImageUpload,
   onClear,
   onDetect,
@@ -197,10 +198,10 @@ const Sidebar = ({
                       <span className={`h-5 w-9 rounded-full p-0.5 transition-colors ${debugMode ? "bg-amber-400" : "bg-muted"}`}><span className={`block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${debugMode ? "translate-x-4" : "translate-x-0"}`} /></span>
                     </button>
                   )}
-                  {debugImages && (
+                  {debugData && (
                     <button type="button" onClick={() => setDebugOpen(true)} className="flex w-full items-center gap-3 border-b border-border/55 px-1 py-3 text-left transition-colors hover:text-primary">
                       <div className="rounded-xl bg-amber-400/10 p-2 text-amber-600 dark:text-amber-400"><Bug className="h-4 w-4" /></div>
-                      <div className="flex-1"><div className="text-sm font-medium text-foreground">Debug Images</div><div className="mt-0.5 text-xs text-muted-foreground">{Object.keys(debugImages).length} images available</div></div>
+                      <div className="flex-1"><div className="text-sm font-medium text-foreground">Debug Images</div><div className="mt-0.5 text-xs text-muted-foreground">YOLO detection comparison</div></div>
                       <ChevronRight className="h-4 w-4 text-muted-foreground" />
                     </button>
                   )}
@@ -343,7 +344,7 @@ const Sidebar = ({
                     </>
                   ) : (
                     <>
-                      {debugImages && (
+                      {debugData && (
                         <button
                           type="button"
                           onClick={() => setDebugOpen(true)}
@@ -354,7 +355,7 @@ const Sidebar = ({
                           </div>
                           <div className="flex-1">
                             <div>Debug Images</div>
-                            <div className="text-[11px] font-normal opacity-70">{Object.keys(debugImages).length} ขั้นตอน</div>
+                            <div className="text-[11px] font-normal opacity-70">YOLO comparison</div>
                           </div>
                         </button>
                       )}
@@ -433,9 +434,9 @@ const Sidebar = ({
         onChange={handleProjectFileChange}
       />
 
-      {debugImages && (
-        <DebugPanel
-          images={debugImages}
+      {debugData && (
+        <DebugImagesViewer
+          debugData={debugData}
           open={debugOpen}
           onClose={() => setDebugOpen(false)}
         />

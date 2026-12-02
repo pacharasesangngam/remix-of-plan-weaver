@@ -71,10 +71,25 @@ export interface DetectionResult {
   summary?: string;
 }
 
+export interface DebugClassData {
+  raw: string;
+  rawCount: number;
+  final: string;
+  finalCount: number;
+}
+
 export interface DetectFloorPlanResult extends DetectionResult {
   usedModel?: string;
   usedMock?: boolean;
   image?: string;
   cleanImage?: string;
   debugImages?: Record<string, string>;
+  debug?: {
+    yolo?: {
+      room?: DebugClassData;
+      wall?: DebugClassData;
+      door?: DebugClassData;
+      window?: DebugClassData;
+    };
+  };
 }

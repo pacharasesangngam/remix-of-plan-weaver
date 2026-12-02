@@ -26,7 +26,7 @@ import { toast } from "@/hooks/use-toast";
 import { geometryChanged, validWall } from "@/lib/wallGeometry";
 import { hasCalibration, rescalePlanDimensions } from "@/lib/wallMetrics";
 import { initializeDetectedWalls } from "@/lib/wallMetrics";
-import type { DetectedWallSegment, DetectedDoor, DetectedWindow } from "@/types/detection";
+import type { DetectedWallSegment, DetectedDoor, DetectedWindow, DetectFloorPlanResult } from "@/types/detection";
 import type { Room, FloorPlanData, AppMode, DimensionUnit } from "@/types/floorplan";
 
 const Index = () => {
@@ -59,7 +59,7 @@ const Index = () => {
   // FIX: เริ่มต้น scale = 0 เพื่อให้ WallReview รู้ว่ายังไม่ calibrate
   // scale จะถูก set จริงเมื่อผู้ใช้กด Apply ใน calibration flow เท่านั้น
   const [debugMode, setDebugMode]     = useState(true);
-  const [debugImages, setDebugImages] = useState<Record<string, string> | null>(null);
+  const [debugData, setDebugData] = useState<DetectFloorPlanResult["debug"] | null>(null);
   const [cleanImageUrl, setCleanImageUrl] = useState<string | null>(null);
   const [editorHistory, dispatch] = useReducer(projectHistoryReducer, undefined, () => initialHistory());
   const { rooms, walls, doors, windows, calibrationStatus, scale, unit, planW, planH, screenPpm, wallHeightMeter } = editorHistory.present;
@@ -125,7 +125,7 @@ const Index = () => {
     setGenerated(false);
     setDetectError(null);
     dispatch({ type: "reset", project: { ...emptyProject(), unit, wallHeightMeter } });
-    setDebugImages(null);
+    setDebugData(null);
     setCleanImageUrl(null);
 
   }, [unit, wallHeightMeter]);
@@ -142,7 +142,7 @@ const Index = () => {
     setDetecting(false);
     setDetectError(null);
     setGenerated(false);
-    setDebugImages(null);
+    setDebugData(null);
     setCleanImageUrl(null);
 
   }, [unit, wallHeightMeter]);
@@ -163,7 +163,7 @@ const Index = () => {
       dispatch({ type: "reset", project: { ...editorHistory.present, confirmedDimensions: [], rooms: result.rooms.map((room, index) => ({ ...room, name: `Room ${index + 1}` })),
         walls: initializeDetectedWalls(result.walls),
         doors: result.doors, windows: result.windows } });
-      setDebugImages(result.debugImages ?? null);
+      setDebugData(result.debug ?? null);
       setDetected(true);
       setGenerated(false);
     } catch (err: unknown) {
@@ -304,7 +304,7 @@ const Index = () => {
     setDetected(true);
     setDetecting(false);
     setDetectError(null);
-    setDebugImages(null);
+    setDebugData(null);
     setCleanImageUrl(project.image?.cleanDataUrl ?? null);
     setGenerated(true);
   }, []);
@@ -402,7 +402,7 @@ const Index = () => {
             detecting={detecting}
             scale={scale}
             debugMode={debugMode}
-            debugImages={debugImages}
+            debugData={debugData}
             onImageUpload={handleImageUpload}
             onClear={handleClear}
             onDetect={handleDetect}

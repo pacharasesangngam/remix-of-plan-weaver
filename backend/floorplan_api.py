@@ -147,7 +147,34 @@ def run_pipeline(
         "cleanImage": clean_preview,
     }
     if debug:
-        response["debug"] = debug_images
+        response["debug"] = {
+            "yolo": {
+                "room": {
+                    "raw": debug_images.get("room_masks", ""),
+                    "rawCount": debug_images.get("yolo_room_raw_count", 0),
+                    "final": debug_images.get("room_masks_fixed", ""),
+                    "finalCount": debug_images.get("yolo_rooms_final_count", len(geometry["rooms"]))
+                },
+                "wall": {
+                    "raw": debug_images.get("yolo_walls_raw_image", ""),
+                    "rawCount": debug_images.get("yolo_walls_raw_count", 0),
+                    "final": debug_images.get("yolo_walls_final_image", ""),
+                    "finalCount": debug_images.get("yolo_walls_final_count", 0)
+                },
+                "door": {
+                    "raw": debug_images.get("yolo_doors_raw_image", ""),
+                    "rawCount": debug_images.get("yolo_doors_raw_count", 0),
+                    "final": debug_images.get("yolo_doors_final_image", ""),
+                    "finalCount": debug_images.get("yolo_doors_final_count", 0)
+                },
+                "window": {
+                    "raw": debug_images.get("yolo_windows_raw_image", ""),
+                    "rawCount": debug_images.get("yolo_windows_raw_count", 0),
+                    "final": debug_images.get("yolo_windows_final_image", ""),
+                    "finalCount": debug_images.get("yolo_windows_final_count", 0)
+                }
+            }
+        }
     return response
 
 def _resolve_ppm(
@@ -1080,6 +1107,7 @@ def build_geometry(image: np.ndarray, yolo_results, ppm=None, debug_images=None,
     h, w = image.shape[:2]
 
     room_masks = _extract_room_masks(yolo_results, w, h)
+    yolo_room_raw_count = len(room_masks)  # Capture count BEFORE ghost filter
     
     yolo_h, yolo_v = _extract_walls_yolo(yolo_results, w, h)
     
@@ -1098,12 +1126,22 @@ def build_geometry(image: np.ndarray, yolo_results, ppm=None, debug_images=None,
     if debug_images is not None:
         dbg_raw = image.copy()
         dbg_fixed = image.copy()
-        for m in room_masks:
+        # Draw all room masks (before repair) for raw view
+        raw_masks = _extract_room_masks(yolo_results, w, h)
+        for m in raw_masks:
             poly = m["polygon"]
             polys = [poly] if isinstance(poly, Polygon) else list(poly.geoms)
             for p in polys:
                 pts = np.array([[int(x * w), int(y * h)] for x, y in p.exterior.coords], np.int32)
                 cv2.fillPoly(dbg_raw, [pts], (0, 255, 0))
+        
+        # Draw repaired room masks for final view
+        for m in room_masks:
+            poly = m["polygon"]
+            polys = [poly] if isinstance(poly, Polygon) else list(poly.geoms)
+            for p in polys:
+                pts = np.array([[int(x * w), int(y * h)] for x, y in p.exterior.coords], np.int32)
+                cv2.fillPoly(dbg_fixed, [pts], (0, 255, 0))
                 repaired = _largest_poly(
                     p.buffer(0.005, join_style=2)
                     .buffer(-0.003, join_style=2)
@@ -1114,8 +1152,31 @@ def build_geometry(image: np.ndarray, yolo_results, ppm=None, debug_images=None,
                     continue
                 pts_fixed = np.array([[int(x * w), int(y * h)] for x, y in repaired.exterior.coords], np.int32)
                 cv2.fillPoly(dbg_fixed, [pts_fixed], (255, 0, 0))
+        
         debug_images["room_masks"] = encode_preview(dbg_raw)
         debug_images["room_masks_fixed"] = encode_preview(dbg_fixed)
+        debug_images["yolo_room_raw_count"] = yolo_room_raw_count
+
+    # ===== WALLS DEBUG: Capture raw YOLO detections =====
+    if debug_images is not None:
+        all_walls_raw_h, all_walls_raw_v = _extract_all_walls_yolo_raw(yolo_results, w, h)
+        img_walls_raw = _draw_detections_raw(image, None, "wall", all_walls_raw_h, all_walls_raw_v)
+        debug_images["yolo_walls_raw_image"] = encode_preview(img_walls_raw)
+        debug_images["yolo_walls_raw_count"] = len(all_walls_raw_h) + len(all_walls_raw_v)
+
+    # ===== DOORS DEBUG: Capture raw YOLO detections =====
+    if debug_images is not None:
+        all_doors_raw = _extract_all_openings_raw(yolo_results, w, h, "door")
+        img_doors_raw = _draw_detections_raw(image, all_doors_raw, "door")
+        debug_images["yolo_doors_raw_image"] = encode_preview(img_doors_raw)
+        debug_images["yolo_doors_raw_count"] = len(all_doors_raw)
+
+    # ===== WINDOWS DEBUG: Capture raw YOLO detections =====
+    if debug_images is not None:
+        all_windows_raw = _extract_all_openings_raw(yolo_results, w, h, "window")
+        img_windows_raw = _draw_detections_raw(image, all_windows_raw, "window")
+        debug_images["yolo_windows_raw_image"] = encode_preview(img_windows_raw)
+        debug_images["yolo_windows_raw_count"] = len(all_windows_raw)
 
     doors = _extract_openings(yolo_results, w, h, "door")
     windows = _extract_openings(yolo_results, w, h, "window")
@@ -1404,6 +1465,26 @@ def build_geometry(image: np.ndarray, yolo_results, ppm=None, debug_images=None,
                     cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 200), 2, cv2.LINE_AA)
         debug_images["06_final_rooms"] = encode_preview(dbg_rooms)
 
+    # ===== FINAL DEBUG IMAGES: Capture post-processing results =====
+    if debug_images is not None:
+        # Walls final
+        img_walls_final = _debug_wall_image(image, h_walls, v_walls, "Final Walls", (0, 255, 0), 4)
+        debug_images["yolo_walls_final_image"] = encode_preview(img_walls_final)
+        debug_images["yolo_walls_final_count"] = len(h_walls) + len(v_walls)
+        
+        # Rooms final count (store for response)
+        debug_images["yolo_rooms_final_count"] = len(rooms)
+        
+        # Doors final
+        img_doors_final = _draw_detections_raw(image, doors, "door")
+        debug_images["yolo_doors_final_image"] = encode_preview(img_doors_final)
+        debug_images["yolo_doors_final_count"] = len(doors)
+        
+        # Windows final
+        img_windows_final = _draw_detections_raw(image, windows, "window")
+        debug_images["yolo_windows_final_image"] = encode_preview(img_windows_final)
+        debug_images["yolo_windows_final_count"] = len(windows)
+
     return {
         "rooms": rooms,
         "walls": walls,
@@ -1468,6 +1549,136 @@ def _filter_walls_by_rooms(h_walls, v_walls, room_masks, cfg) -> tuple:
 
 def _clip(v: float) -> float:
     return float(np.clip(v, 0.0, 1.0))
+
+
+def _extract_all_walls_yolo_raw(results, w, h):
+    """Extract ALL wall detections from YOLO without confidence threshold."""
+    h_walls, v_walls = [], []
+    if results.masks is None or results.boxes is None:
+        return h_walls, v_walls
+    count = min(len(results.masks.xy), len(results.boxes.cls))
+    for i in range(count):
+        label = results.names[int(results.boxes.cls[i])]
+        conf = float(results.boxes.conf[i])
+        if label != "wall":
+            continue
+        pts = results.masks.xy[i]
+        if pts is None or len(pts) < 3:
+            continue
+        arr = np.array(pts, dtype=np.float32)
+        (cx, cy), (rw, rh), angle = cv2.minAreaRect(arr)
+        if rw < 2 or rh < 2:
+            continue
+        if rw >= rh:
+            length, thick, theta = rw, rh, np.deg2rad(angle)
+        else:
+            length, thick, theta = rh, rw, np.deg2rad(angle + 90)
+        t = float(np.clip(thick / max(w, h), 0.005, 0.035))
+        if abs(np.cos(theta)) >= abs(np.sin(theta)):
+            h_walls.append({
+                "x1": _clip((cx - length / 2) / w),
+                "x2": _clip((cx + length / 2) / w),
+                "y": _clip(cy / h),
+                "t": t,
+                "source": "yolo",
+                "conf": conf
+            })        
+        else:
+            v_walls.append({
+                "x": _clip(cx / w),
+                "y1": _clip((cy - length / 2) / h),
+                "y2": _clip((cy + length / 2) / h),
+                "t": t,
+                "source": "yolo",
+                "conf": conf
+            })    
+    for seg in h_walls:
+        if seg["x1"] > seg["x2"]:
+            seg["x1"], seg["x2"] = seg["x2"], seg["x1"]
+    for seg in v_walls:
+        if seg["y1"] > seg["y2"]:
+            seg["y1"], seg["y2"] = seg["y2"], seg["y1"]
+    return h_walls, v_walls
+
+
+def _extract_all_openings_raw(results, w, h, kind: str) -> list[dict]:
+    """Extract ALL door/window detections without confidence threshold."""
+    out = []
+    max_area = DOOR_MAX_AREA if kind == "door" else WIN_MAX_AREA
+    if results.boxes is None:
+        return out
+    for i, (cls, conf, box) in enumerate(zip(results.boxes.cls, results.boxes.conf, results.boxes.xyxy)):
+        if results.names[int(cls)] != kind:
+            continue
+        x1, y1, x2, y2 = box.cpu().numpy()
+        bw = float((x2 - x1) / w)
+        bh = float((y2 - y1) / h)
+        if bw > 0.30 or bh > 0.30 or bw * bh > max_area:
+            continue
+        bbox = {"x": _clip(x1 / w), "y": _clip(y1 / h), "w": bw, "h": bh}
+        polygon = None
+        if results.masks is not None and i < len(results.masks.xy):
+            pts = results.masks.xy[i]
+            if pts is not None and len(pts) >= 3:
+                polygon = [{"x": _clip(x / w), "y": _clip(y / h)} for x, y in pts]
+                arr = np.array(pts, dtype=np.float32)
+                bbox = {
+                    "x": _clip(float(arr[:, 0].min()) / w),
+                    "y": _clip(float(arr[:, 1].min()) / h),
+                    "w": _clip(float(np.ptp(arr[:, 0])) / w),
+                    "h": _clip(float(np.ptp(arr[:, 1])) / h),
+                }
+        out.append({"id": f"{kind}-{i}", "bbox": bbox, "polygon": polygon, "widthPx": float(max(bbox["w"] * w, bbox["h"] * h)), "widthM": None, "confidence": float(conf)})
+    return out
+
+
+def _draw_detections_raw(image, detections, kind="wall", h_walls=None, v_walls=None):
+    """Draw detections on image with confidence scores."""
+    result = image.copy()
+    h, w = image.shape[:2]
+    
+    if kind == "wall" and (h_walls is not None or v_walls is not None):
+        h_walls = h_walls or []
+        v_walls = v_walls or []
+        
+        for wall in h_walls:
+            x1 = int(wall["x1"] * w)
+            x2 = int(wall["x2"] * w)
+            y = int(wall["y"] * h)
+            thickness = max(2, int(wall["t"] * h))
+            cv2.line(result, (x1, y), (x2, y), WALL_CLR, thickness)
+            conf = wall.get("conf", 0)
+            cv2.putText(result, f"{conf:.2f}", (x1 + 5, y - 5), 
+                       cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)
+        
+        for wall in v_walls:
+            x = int(wall["x"] * w)
+            y1 = int(wall["y1"] * h)
+            y2 = int(wall["y2"] * h)
+            thickness = max(2, int(wall["t"] * w))
+            cv2.line(result, (x, y1), (x, y2), WALL_CLR, thickness)
+            conf = wall.get("conf", 0)
+            cv2.putText(result, f"{conf:.2f}", (x + 5, y1 + 15), 
+                       cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)
+    
+    elif detections and kind in ["door", "window"]:
+        color = DOOR_CLR if kind == "door" else WIN_CLR
+        for det in detections:
+            bbox = det.get("bbox", {})
+            if not bbox:
+                continue
+            x = int(bbox.get("x", 0) * w)
+            y = int(bbox.get("y", 0) * h)
+            bw = int(bbox.get("w", 0) * w)
+            bh = int(bbox.get("h", 0) * h)
+            conf = det.get("confidence", 0)
+            
+            cv2.rectangle(result, (x, y), (x + bw, y + bh), color, 2)
+            cv2.putText(result, f"{conf:.2f}", (x + 5, y - 5), 
+                       cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)
+    
+    return result
+
 
 def _extract_room_masks(results, w, h) -> list[dict]:
 
