@@ -130,6 +130,7 @@ def run_pipeline(
     _estimate_widths(geometry)
     preview = encode_preview(draw_preview(clean_image, geometry))
     clean_preview = encode_preview(clean_image)  # preprocessed image without overlays
+    alignment = _debug_image_alignment(clean_image, geometry) if debug else None
 
     response = {
         "meta": {
@@ -155,6 +156,7 @@ def run_pipeline(
     }
     if debug:
         response["debug"] = {
+            "imageAlignment": alignment,
             "yolo": {
                 "room": {
                     "raw": debug_images.get("room_masks", ""),
@@ -235,6 +237,66 @@ def encode_preview(image: np.ndarray) -> str:
     if not ok:
         return ""
     return "data:image/png;base64," + base64.b64encode(buf.tobytes()).decode("ascii")
+
+
+def _debug_image_alignment(image: np.ndarray, geometry: dict) -> dict:
+    """Estimate how much each final geometry boundary is supported by image edges.
+
+    This is an image-support diagnostic, not labeled-data accuracy: plan symbols,
+    text and furniture can also contribute edges.
+    """
+    height, width = image.shape[:2]
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    edges = cv2.Canny(cv2.GaussianBlur(gray, (3, 3), 0), 45, 135)
+    distance = cv2.distanceTransform((edges == 0).astype(np.uint8), cv2.DIST_L2, 3)
+    result = {}
+
+    def score(draw):
+        predicted = np.zeros((height, width), dtype=np.uint8)
+        draw(predicted)
+        count = int(np.count_nonzero(predicted))
+        if not count:
+            return None
+        supported = int(np.count_nonzero((predicted > 0) & (distance <= 4.0)))
+        return round(100.0 * supported / count, 1)
+
+    def point(p):
+        return (int(np.clip(float(p["x"]) * width, 0, width - 1)),
+                int(np.clip(float(p["y"]) * height, 0, height - 1)))
+
+    def room_draw(mask):
+        for room in geometry.get("rooms", []):
+            poly = room.get("wallPolygon") or room.get("polygon") or []
+            if len(poly) >= 3:
+                cv2.polylines(mask, [np.array([point(p) for p in poly], np.int32)], True, 255, 2)
+                for hole in room.get("holes", []):
+                    if len(hole) >= 3:
+                        cv2.polylines(mask, [np.array([point(p) for p in hole], np.int32)], True, 255, 2)
+
+    def wall_draw(mask):
+        for wall in geometry.get("walls", []):
+            cv2.line(mask, point({"x": wall["x1"], "y": wall["y1"]}),
+                     point({"x": wall["x2"], "y": wall["y2"]}), 255, 3)
+
+    def opening_draw(items):
+        def draw(mask):
+            for item in items:
+                poly = item.get("polygon") or []
+                if len(poly) >= 3:
+                    cv2.polylines(mask, [np.array([point(p) for p in poly], np.int32)], True, 255, 2)
+                    continue
+                box = item.get("bbox") or {}
+                if all(k in box for k in ("x", "y", "w", "h")):
+                    x1, y1 = point({"x": box["x"], "y": box["y"]})
+                    x2, y2 = point({"x": box["x"] + box["w"], "y": box["y"] + box["h"]})
+                    cv2.rectangle(mask, (x1, y1), (x2, y2), 255, 2)
+        return draw
+
+    result["room"] = score(room_draw)
+    result["wall"] = score(wall_draw)
+    result["door"] = score(opening_draw(geometry.get("doors", [])))
+    result["window"] = score(opening_draw(geometry.get("windows", [])))
+    return result
 
 
 def _debug_wall_image(base_img, h_walls, v_walls, title, color=(0, 255, 0), thickness=3):

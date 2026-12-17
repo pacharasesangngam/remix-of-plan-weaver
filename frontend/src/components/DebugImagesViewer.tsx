@@ -25,6 +25,7 @@ const DebugImagesViewer = ({ debugData, open, onClose }: DebugImagesViewerProps)
 
   const yoloData = debugData?.yolo || {};
   const currentData = yoloData[selectedClass];
+  const alignment = debugData?.imageAlignment?.[selectedClass];
 
   if (!currentData) {
     return (
@@ -101,6 +102,16 @@ const DebugImagesViewer = ({ debugData, open, onClose }: DebugImagesViewerProps)
                   <h3 className="text-base font-semibold mb-4">
                     {CLASS_LABELS[selectedClass]} Detection
                   </h3>
+
+                  <div className="mb-4 rounded-lg border border-border bg-secondary/40 px-4 py-3">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-sm font-medium">Image alignment</span>
+                      <span className="font-mono text-lg font-semibold">{alignment == null ? "N/A" : `${alignment}%`}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Share of final geometry boundary within 4 px of an image edge. Approximate image support, not ground-truth accuracy.
+                    </p>
+                  </div>
 
                   {/* Before/After Grid */}
                   <div className="grid grid-cols-2 gap-4">

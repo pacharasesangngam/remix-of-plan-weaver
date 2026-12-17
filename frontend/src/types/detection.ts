@@ -85,6 +85,7 @@ export interface DetectFloorPlanResult extends DetectionResult {
   cleanImage?: string;
   debugImages?: Record<string, string>;
   debug?: {
+    imageAlignment?: Partial<Record<"room" | "wall" | "door" | "window", number | null>>;
     yolo?: {
       room?: DebugClassData;
       wall?: DebugClassData;
